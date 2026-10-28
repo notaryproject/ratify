@@ -114,7 +114,7 @@ metadata:
   {{- include "ratify.configResourceHookAnnotations" $ }}
 spec:
   name: cosign
-  artifactTypes: application/vnd.dev.cosign.artifact.sig.v1+json
+  artifactTypes: application/vnd.dev.cosign.artifact.sig.v1+json,application/vnd.dev.sigstore.bundle.v0.3+json
   parameters:
     {{- if  (eq (include "ratify.cosignLegacy" .) "false") }}
     trustPolicies:
