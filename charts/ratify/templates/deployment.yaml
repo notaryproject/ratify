@@ -86,6 +86,9 @@ spec:
             - --cache-name={{ default "dapr-redis" .Values.provider.cache.name }}
             - --cache-size={{ .Values.provider.cache.cacheSizeMb }}
             - --cache-ttl={{ .Values.provider.cache.ttl }}
+            {{- if ne (toString .Values.provider.cache.failureTtl) "" }}
+            - --cache-failure-ttl={{ .Values.provider.cache.failureTtl }}
+            {{- end }}
             - --metrics-enabled={{ .Values.instrumentation.metricsEnabled }}
             - --metrics-type={{ .Values.instrumentation.metricsType }}
             - --metrics-port={{ .Values.instrumentation.metricsPort }}
