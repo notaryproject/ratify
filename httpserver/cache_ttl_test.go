@@ -48,8 +48,9 @@ const (
 // recordingCache never reports a hit, so every request reaches the executor,
 // and records the TTL of every entry the handler stores.
 type recordingCache struct {
-	mu   sync.Mutex
-	ttls map[string]time.Duration
+	mu      sync.Mutex
+	ttls    map[string]time.Duration
+	failSet bool
 }
 
 func (c *recordingCache) Get(context.Context, string) (string, bool) { return "", false }
@@ -59,6 +60,9 @@ func (c *recordingCache) Set(context.Context, string, interface{}) bool {
 func (c *recordingCache) SetWithTTL(_ context.Context, key string, _ interface{}, ttl time.Duration) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.failSet {
+		return false
+	}
 	c.ttls[key] = ttl
 	return true
 }
@@ -143,15 +147,18 @@ func TestServer_Verify_CacheFailureTTL(t *testing.T) {
 		cacheFailureTTL time.Duration
 		wantCached      bool
 		wantTTL         time.Duration
+		failSet         bool
 	}{
-		{"success is cached with cache ttl", true, 0, true, cacheTTL},
-		{"failure is cached with cache ttl by default", false, CacheFailureTTLUseCacheTTL, true, cacheTTL},
-		{"failure is cached with failure ttl", false, time.Minute, true, time.Minute},
-		{"failure is not cached with zero failure ttl", false, 0, false, 0},
+		{"success is cached with cache ttl", true, 0, true, cacheTTL, false},
+		{"failure is cached with cache ttl by default", false, CacheFailureTTLUseCacheTTL, true, cacheTTL, false},
+		{"failure is cached with failure ttl", false, time.Minute, true, time.Minute, false},
+		{"failure is not cached with zero failure ttl", false, 0, false, 0, false},
+		{"a cache that refuses the entry does not fail the request", true, 0, false, 0, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			recorder := useRecordingCache(t)
+			recorder.failSet = tt.failSet
 
 			body := new(bytes.Buffer)
 			if err := json.NewEncoder(body).Encode(externaldata.NewProviderRequest([]string{testImageNameTagged})); err != nil {
