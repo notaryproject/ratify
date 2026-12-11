@@ -63,11 +63,8 @@ type Server struct {
 	MetricsType       string
 	MetricsPort       int
 	CacheTTL          time.Duration
-	// CacheFailureTTL is how long a failed verification result is cached.
-	// CacheFailureTTLUseCacheTTL keeps failed results for CacheTTL, and 0
-	// disables caching of failed results.
-	CacheFailureTTL time.Duration
-	LogOption       logger.Option
+	CacheFailureTTL   time.Duration
+	LogOption         logger.Option
 
 	keyMutex keyMutex
 }
