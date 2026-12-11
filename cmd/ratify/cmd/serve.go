@@ -45,6 +45,7 @@ type serveCmdOptions struct {
 	cacheName         string
 	cacheSize         int
 	cacheTTL          time.Duration
+	cacheFailureTTL   time.Duration
 	metricsEnabled    bool
 	metricsType       string
 	metricsPort       int
@@ -76,6 +77,7 @@ func NewCmdServe(_ ...string) *cobra.Command {
 	flags.StringVar(&opts.cacheName, "cache-name", cache.DefaultCacheName, fmt.Sprintf("Cache implementation name to use (default: %s)", cache.DefaultCacheName))
 	flags.IntVar(&opts.cacheSize, "cache-size", cache.DefaultCacheSize, fmt.Sprintf("Cache max size to use in MB (default: %d)", cache.DefaultCacheSize))
 	flags.DurationVar(&opts.cacheTTL, "cache-ttl", cache.DefaultCacheTTL, fmt.Sprintf("Cache TTL for the verifier http server (default: %fs)", cache.DefaultCacheTTL.Seconds()))
+	flags.DurationVar(&opts.cacheFailureTTL, "cache-failure-ttl", httpserver.CacheFailureTTLUseCacheTTL, "Cache TTL for failed verification results in the verifier http server. 0 disables caching of failed results (default: same as --cache-ttl)")
 	flags.BoolVar(&opts.metricsEnabled, "metrics-enabled", false, "Enable metrics exporter if enabled (default: false)")
 	flags.StringVar(&opts.metricsType, "metrics-type", httpserver.DefaultMetricsType, fmt.Sprintf("Metrics exporter type to use (default: %s)", httpserver.DefaultMetricsType))
 	flags.IntVar(&opts.metricsPort, "metrics-port", httpserver.DefaultMetricsPort, fmt.Sprintf("Metrics exporter port to use (default: %d)", httpserver.DefaultMetricsPort))
@@ -104,7 +106,7 @@ func serve(opts serveCmdOptions) error {
 		certRotatorReady := make(chan struct{})
 		logrus.Infof("starting crd manager")
 		go manager.StartManager(certRotatorReady, opts.healthPort)
-		manager.StartServer(opts.httpServerAddress, opts.configFilePath, opts.certDirectory, strings.Split(opts.caCertFiles, ","), opts.cacheTTL, opts.metricsEnabled, opts.metricsType, opts.metricsPort, certRotatorReady)
+		manager.StartServer(opts.httpServerAddress, opts.configFilePath, opts.certDirectory, strings.Split(opts.caCertFiles, ","), opts.cacheTTL, opts.cacheFailureTTL, opts.metricsEnabled, opts.metricsType, opts.metricsPort, certRotatorReady)
 
 		return nil
 	}
@@ -119,6 +121,7 @@ func serve(opts serveCmdOptions) error {
 		if err != nil {
 			return err
 		}
+		server.CacheFailureTTL = opts.cacheFailureTTL
 		logrus.Infof("starting server at %s", opts.httpServerAddress)
 		if err := server.Run(nil); err != nil {
 			return err
