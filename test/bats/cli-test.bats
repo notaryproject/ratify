@@ -75,7 +75,7 @@ load helpers
     run bin/ratify verify -c $RATIFY_DIR/config.json -s $TEST_REGISTRY/cosign:signed-key
     assert_cmd_verify_success
 
-    run bin/ratify verify -c $RATIFY_DIR/cosign_keyless_config.json -s wabbitnetworks.azurecr.io/test/cosign-image:signed-keyless
+    run bin/ratify verify -c $RATIFY_DIR/cosign_keyless_config.json -s $TEST_REGISTRY/cosign:signed-keyless
     assert_cmd_verify_success
     assert_cmd_cosign_keyless_verify_bundle_success
 

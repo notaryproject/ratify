@@ -5,6 +5,7 @@
     "HTTP": {
       "Address": "0.0.0.0",
       "Port": "5000",
+      "Compat": ["docker2s2"],
       "Auth": {
         "HTPasswd": {
           "Path": "/etc/zot/htpasswd"

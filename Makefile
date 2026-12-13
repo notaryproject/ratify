@@ -74,7 +74,9 @@ endif
 TIMESTAMP_URL = http://timestamp.digicert.com
 
 # Local Registry Setup
-LOCAL_REGISTRY_IMAGE ?= ghcr.io/project-zot/zot-linux-amd64:v2.0.2
+LOCAL_REGISTRY_IMAGE ?= ghcr.io/project-zot/zot-linux-amd64:v2.1.24
+# Mirrored into the local registry so extra referrers attached to the remote repository cannot affect the e2e result.
+COSIGN_KEYLESS_IMAGE ?= wabbitnetworks.azurecr.io/test/cosign-image:signed-keyless
 TEST_REGISTRY = localhost:5000
 TEST_REGISTRY_USERNAME = test_user
 TEST_REGISTRY_PASSWORD = test_pw
@@ -385,7 +387,8 @@ e2e-cosign-setup:
 	./cosign-linux-amd64 login ${TEST_REGISTRY} -u ${TEST_REGISTRY_USERNAME} -p ${TEST_REGISTRY_PASSWORD} && \
 	./cosign-linux-amd64 generate-key-pair && \
 	./cosign-linux-amd64 sign --allow-insecure-registry --allow-http-registry --tlog-upload=false --key cosign.key ${TEST_REGISTRY}/cosign@`${GITHUB_WORKSPACE}/bin/oras manifest fetch ${TEST_REGISTRY}/cosign:signed-key --descriptor | jq .digest | xargs` && \
-	./cosign-linux-amd64 sign --allow-insecure-registry --allow-http-registry --tlog-upload=false --key cosign.key ${TEST_REGISTRY}/all@`${GITHUB_WORKSPACE}/bin/oras manifest fetch ${TEST_REGISTRY}/all:v0 --descriptor | jq .digest | xargs`
+	./cosign-linux-amd64 sign --allow-insecure-registry --allow-http-registry --tlog-upload=false --key cosign.key ${TEST_REGISTRY}/all@`${GITHUB_WORKSPACE}/bin/oras manifest fetch ${TEST_REGISTRY}/all:v0 --descriptor | jq .digest | xargs` && \
+	./cosign-linux-amd64 copy --allow-http-registry --force ${COSIGN_KEYLESS_IMAGE} ${TEST_REGISTRY}/cosign:signed-keyless
 
 e2e-cosign-akv-setup:
 	rm -rf .staging/cosign
