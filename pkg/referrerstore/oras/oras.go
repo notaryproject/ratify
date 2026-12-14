@@ -390,6 +390,24 @@ func (store *orasStore) GetSubjectDescriptor(ctx context.Context, subjectReferen
 	return &ocispecs.SubjectDescriptor{Descriptor: desc}, nil
 }
 
+// authCacheExpiryMargin is how long before ExpiresOn cached registry credentials
+// are dropped. It matches the window in which the auth providers refresh their
+// tokens (for example the AWS ECR basic provider refreshes 5 minutes early).
+const authCacheExpiryMargin = 5 * time.Minute
+
+// authCacheTTL returns how long resolved credentials may stay in the auth cache.
+// Caching them until ExpiresOn would keep serving a token up to the instant it
+// expires and bypass the provider's early refresh, so a request at that instant
+// is rejected by the registry. Tokens with less than twice the margin left are
+// kept for half of their remaining lifetime.
+func authCacheTTL(expiresOn time.Time) time.Duration {
+	ttl := time.Until(expiresOn)
+	if ttl > 2*authCacheExpiryMargin {
+		return ttl - authCacheExpiryMargin
+	}
+	return ttl / 2
+}
+
 // evict from cache on non retry-able errors including 401 and 403
 func evictOnError(ctx context.Context, err error, subjectReference string) {
 	cacheProvider := cache.GetCacheProvider()
@@ -442,7 +460,7 @@ func createDefaultRepository(ctx context.Context, store *orasStore, targetRef co
 			logger.GetLogger(ctx, logOpt).Debug("no credentials found, attempting to use anonymous credentials")
 		} else {
 			if cacheProvider != nil {
-				success := cacheProvider.SetWithTTL(ctx, fmt.Sprintf(cache.CacheKeyOrasAuth, artifactRef.Registry), authConfig, time.Until(authConfig.ExpiresOn))
+				success := cacheProvider.SetWithTTL(ctx, fmt.Sprintf(cache.CacheKeyOrasAuth, artifactRef.Registry), authConfig, authCacheTTL(authConfig.ExpiresOn))
 				if !success {
 					logger.GetLogger(ctx, logOpt).Warn(re.ErrorCodeCacheNotSet.WithComponentType(re.Cache).WithDetail(fmt.Sprintf("failed to set auth cache for %s", artifactRef.Registry)))
 				}
