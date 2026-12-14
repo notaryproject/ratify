@@ -1,0 +1,37 @@
+apiVersion: config.ratify.deislabs.io/v1beta1
+kind: Policy
+metadata:
+  name: "ratify-policy"
+spec:
+  type: "rego-policy"
+  parameters:
+    passthroughEnabled: false
+    policy: |
+      package ratify.policy
+
+      default valid := false
+
+      cosign_artifact_type := "application/vnd.dev.cosign.artifact.sig.v1+json"
+
+      # Only cosign signatures are evaluated. Other referrers attached to the
+      # remote test image (e.g. registry-generated attestations) are ignored.
+      valid {
+        some i
+        input.verifierReports[i].artifactType == cosign_artifact_type
+        not failed_cosign
+      }
+
+      # every cosign signature MUST have at least one successful report and no failed report
+      failed_cosign {
+        some i
+        report := input.verifierReports[i]
+        report.artifactType == cosign_artifact_type
+        count(report.verifierReports) == 0
+      }
+
+      failed_cosign {
+        some i, j
+        report := input.verifierReports[i]
+        report.artifactType == cosign_artifact_type
+        report.verifierReports[j].isSuccess == false
+      }
