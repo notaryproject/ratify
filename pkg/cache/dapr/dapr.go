@@ -87,12 +87,17 @@ func (d *daprCache) SetWithTTL(ctx context.Context, key string, value interface{
 		logger.GetLogger(ctx, logOpt).Errorf("Error saving value to redis: ttl provided must be >= 0: %v", ttl)
 		return false
 	}
+	// Dapr's Redis store treats zero seconds as persistent. Only send zero for an explicit zero TTL.
+	if ttl > 0 && ttl < time.Second {
+		logger.GetLogger(ctx, logOpt).Debugf("Skipping Dapr cache write: TTL %v is less than one second", ttl)
+		return false
+	}
 	bytes, err := json.Marshal(value)
 	if err != nil {
 		logger.GetLogger(ctx, logOpt).Error("Error marshalling value for redis: ", err)
 		return false
 	}
-	ttlString := strconv.Itoa(int(ttl.Seconds()))
+	ttlString := strconv.FormatInt(int64(ttl/time.Second), 10)
 	md := map[string]string{"ttlInSeconds": ttlString}
 	if err := d.daprClient.SaveState(ctx, d.cacheName, ctxUtils.CreateCacheKey(ctx, key), bytes, md); err != nil {
 		logger.GetLogger(ctx, logOpt).Error("Error saving value to redis: ", err)
