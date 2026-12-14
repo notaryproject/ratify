@@ -116,7 +116,15 @@ wait_for_process() {
 # evaluates cosign signatures. Used by tests whose subject lives in a remote
 # registry where unrelated referrers may be attached.
 use_cosign_only_policy() {
-  kubectl get policies.config.ratify.deislabs.io/ratify-policy -o yaml | sed '/^\s*resourceVersion:/d' >"${BATS_TEST_TMPDIR}/saved-policy.yaml"
+  local backup="${BATS_TEST_TMPDIR}/saved-policy.yaml"
+  # Only switch the policy after a complete backup exists, so teardown can always restore it.
+  if ! kubectl get policies.config.ratify.deislabs.io/ratify-policy -o yaml >"${backup}.raw"; then
+    rm -f "${backup}.raw"
+    echo "failed to back up ratify-policy" >&2
+    return 1
+  fi
+  sed '/^\s*resourceVersion:/d' "${backup}.raw" >"${backup}"
+  rm -f "${backup}.raw"
   kubectl replace -f ./test/bats/tests/config/config_v1beta1_policy_rego_cosign_only.yaml
   sleep 5
 }
