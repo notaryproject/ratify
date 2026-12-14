@@ -112,6 +112,29 @@ wait_for_process() {
   return 1
 }
 
+# Saves the current cluster policy and replaces it with a rego policy that only
+# evaluates cosign signatures. Used by tests whose subject lives in a remote
+# registry where unrelated referrers may be attached.
+use_cosign_only_policy() {
+  local backup="${BATS_TEST_TMPDIR}/saved-policy.yaml"
+  # Only switch the policy after a complete backup exists, so teardown can always restore it.
+  if ! kubectl get policies.config.ratify.deislabs.io/ratify-policy -o yaml >"${backup}.raw"; then
+    rm -f "${backup}.raw"
+    echo "failed to back up ratify-policy" >&2
+    return 1
+  fi
+  sed '/^\s*resourceVersion:/d' "${backup}.raw" >"${backup}"
+  rm -f "${backup}.raw"
+  kubectl replace -f ./test/bats/tests/config/config_v1beta1_policy_rego_cosign_only.yaml
+  sleep 5
+}
+
+restore_policy() {
+  if [ -f "${BATS_TEST_TMPDIR}/saved-policy.yaml" ]; then
+    wait_for_process ${WAIT_TIME} ${SLEEP_TIME} "kubectl replace -f ${BATS_TEST_TMPDIR}/saved-policy.yaml"
+  fi
+}
+
 revoke_crl() {
   URL_LEAF="http://localhost:10086/leaf/revoke"
   curl -s -X POST "$URL_LEAF" -H "Content-Type: application/json"
