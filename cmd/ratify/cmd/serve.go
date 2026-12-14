@@ -117,11 +117,10 @@ func serve(opts serveCmdOptions) error {
 	}
 
 	if opts.httpServerAddress != "" {
-		server, err := httpserver.NewServer(context.Background(), opts.httpServerAddress, getExecutor, opts.certDirectory, strings.Split(opts.caCertFiles, ","), opts.cacheTTL, opts.metricsEnabled, opts.metricsType, opts.metricsPort)
+		server, err := newServer(opts, getExecutor)
 		if err != nil {
 			return err
 		}
-		server.CacheFailureTTL = opts.cacheFailureTTL
 		logrus.Infof("starting server at %s", opts.httpServerAddress)
 		if err := server.Run(nil); err != nil {
 			return err
@@ -129,4 +128,14 @@ func serve(opts serveCmdOptions) error {
 	}
 
 	return nil
+}
+
+// newServer builds the verifier http server from the serve options.
+func newServer(opts serveCmdOptions, getExecutor config.GetExecutor) (*httpserver.Server, error) {
+	server, err := httpserver.NewServer(context.Background(), opts.httpServerAddress, getExecutor, opts.certDirectory, strings.Split(opts.caCertFiles, ","), opts.cacheTTL, opts.metricsEnabled, opts.metricsType, opts.metricsPort)
+	if err != nil {
+		return nil, err
+	}
+	server.CacheFailureTTL = opts.cacheFailureTTL
+	return server, nil
 }

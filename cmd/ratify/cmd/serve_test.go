@@ -16,10 +16,12 @@ limitations under the License.
 package cmd
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"github.com/ratify-project/ratify/httpserver"
+	ef "github.com/ratify-project/ratify/pkg/executor/core"
 )
 
 func TestNewCmdServe_CacheFailureTTLFlag(t *testing.T) {
@@ -37,5 +39,21 @@ func TestNewCmdServe_CacheFailureTTLFlag(t *testing.T) {
 	got, err := cmd.Flags().GetDuration("cache-failure-ttl")
 	if err != nil || got != 0*time.Second {
 		t.Fatalf("expected 0s, got %v (err %v)", got, err)
+	}
+}
+
+func TestNewServer_SetsCacheFailureTTL(t *testing.T) {
+	getExecutor := func(context.Context) *ef.Executor { return &ef.Executor{} }
+	opts := serveCmdOptions{httpServerAddress: "localhost:6001", cacheTTL: 10 * time.Minute, cacheFailureTTL: time.Minute}
+	server, err := newServer(opts, getExecutor)
+	if err != nil {
+		t.Fatalf("failed to create server: %v", err)
+	}
+	if server.CacheTTL != opts.cacheTTL || server.CacheFailureTTL != opts.cacheFailureTTL {
+		t.Fatalf("expected cache ttl %v and failure ttl %v, got %v and %v", opts.cacheTTL, opts.cacheFailureTTL, server.CacheTTL, server.CacheFailureTTL)
+	}
+
+	if _, err := newServer(serveCmdOptions{}, getExecutor); err == nil {
+		t.Fatal("expected an error without a server address")
 	}
 }
