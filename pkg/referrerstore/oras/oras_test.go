@@ -25,6 +25,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -37,6 +39,7 @@ import (
 	"github.com/ratify-project/ratify/pkg/referrerstore/config"
 	"github.com/ratify-project/ratify/pkg/referrerstore/oras/mocks"
 	"oras.land/oras-go/v2/content"
+	"oras.land/oras-go/v2/errdef"
 	"oras.land/oras-go/v2/registry"
 	"oras.land/oras-go/v2/registry/remote/errcode"
 )
@@ -882,5 +885,41 @@ func TestORASCreate_CacheProvider_Nil(t *testing.T) {
 	}
 	if _, ok := store.(*orasStore); !ok {
 		t.Fatalf("expected oras store")
+	}
+}
+
+// An empty index.json is what a concurrent plugin process can observe while
+// another process is rewriting it. Store creation must not depend on it.
+func TestCreateBaseStore_EmptyIndexFileInLocalCache(t *testing.T) {
+	cacheDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(cacheDir, "index.json"), nil, 0600); err != nil {
+		t.Fatalf("failed to write index file: %v", err)
+	}
+	conf := config.StorePluginConfig{
+		"name":           "oras",
+		"localCachePath": cacheDir,
+	}
+	s, err := createBaseStore("1.0.0", conf)
+	if err != nil {
+		t.Fatalf("failed to create oras store: %v", err)
+	}
+
+	blob := []byte("cached blob")
+	desc := oci.Descriptor{
+		MediaType: oci.MediaTypeImageLayer,
+		Digest:    digest.FromBytes(blob),
+		Size:      int64(len(blob)),
+	}
+	ctx := context.Background()
+	if err := s.localCache.Push(ctx, desc, bytes.NewReader(blob)); err != nil {
+		t.Fatalf("failed to push blob to local cache: %v", err)
+	}
+	expectedExistsErr := fmt.Errorf("%s: %s: %w", desc.Digest, desc.MediaType, errdef.ErrAlreadyExists)
+	if err := s.localCache.Push(ctx, desc, bytes.NewReader(blob)); err == nil || err.Error() != expectedExistsErr.Error() {
+		t.Fatalf("expected already exists error %q, got %v", expectedExistsErr, err)
+	}
+	exists, err := s.localCache.Exists(ctx, desc)
+	if err != nil || !exists {
+		t.Fatalf("expected blob to exist in local cache, exists=%v err=%v", exists, err)
 	}
 }
