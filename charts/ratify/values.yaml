@@ -134,6 +134,7 @@ provider:
     type: ristretto # cache type, currently only ristretto(default) and redis are supported
     cacheSizeMb: 256 # max size of the cache in MB
     ttl: 10s # cache ttl duration
+    failureTtl: "" # cache ttl duration for failed verification results, empty uses ttl, 0s disables caching of failed results
     name: "" # state-store name for dapr cache, defaults to redis
   enableMutation: true # enableMutation allows ratify to mutate image tag to image digest. It is highly recommended to enable mutation since the verified digest may be different from the one run.
   mutationExcludedNamespaces: []
