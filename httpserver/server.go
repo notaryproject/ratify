@@ -31,6 +31,7 @@ import (
 
 	"github.com/ratify-project/ratify/config"
 	"github.com/ratify-project/ratify/internal/logger"
+	"github.com/ratify-project/ratify/pkg/executor/types"
 	"github.com/ratify-project/ratify/pkg/metrics"
 
 	"github.com/gorilla/mux"
@@ -62,6 +63,7 @@ type Server struct {
 	MetricsType       string
 	MetricsPort       int
 	CacheTTL          time.Duration
+	CacheFailureTTL   time.Duration
 	LogOption         logger.Option
 
 	keyMutex keyMutex
@@ -80,6 +82,10 @@ func (m *keyMutex) Lock(key string) func() {
 		v.(*sync.Mutex).Unlock()
 	}
 }
+
+// CacheFailureTTLUseCacheTTL makes failed verification results expire after
+// CacheTTL, like successful ones.
+const CacheFailureTTLUseCacheTTL time.Duration = -1
 
 func NewServer(context context.Context,
 	address string,
@@ -106,11 +112,23 @@ func NewServer(context context.Context,
 		MetricsType:       metricsType,
 		MetricsPort:       metricsPort,
 		CacheTTL:          cacheTTL,
+		CacheFailureTTL:   CacheFailureTTLUseCacheTTL,
 		keyMutex:          keyMutex{},
 		LogOption:         logger.Option{ComponentType: logger.Server},
 	}
 
 	return server, server.registerHandlers()
+}
+
+// verifyResultCacheTTL reports how long a verification result may be cached and
+// whether it should be cached at all. A failed result can be transient, such as
+// an image that was not pushed yet when it was first checked, so it can be given
+// a shorter TTL than a successful one, or not be cached.
+func (server *Server) verifyResultCacheTTL(result types.VerifyResult) (time.Duration, bool) {
+	if result.IsSuccess || server.CacheFailureTTL < 0 {
+		return server.CacheTTL, true
+	}
+	return server.CacheFailureTTL, server.CacheFailureTTL > 0
 }
 
 func (server *Server) Run(certRotatorReady chan struct{}) error {
