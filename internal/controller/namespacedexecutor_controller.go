@@ -62,12 +62,10 @@ func (r *NamespacedExecutorReconciler) Reconcile(ctx context.Context, req ctrl.R
 	}
 
 	err := GlobalExecutorManager.upsertExecutor(req.Namespace, req.Name, &executor.Spec)
-	if err != nil {
-		log.Error(err, "Failed to upsert NamespacedExecutor", "namespace", req.Namespace, "executor", req.Name)
-	}
-
 	r.updateStatus(ctx, &executor, err)
-	return ctrl.Result{}, nil
+	// Return the upsert error so that controller-runtime requeues the request
+	// with backoff, since status and resync updates no longer trigger a retry.
+	return ctrl.Result{}, err
 }
 
 // SetupWithManager sets up the controller with the Manager.

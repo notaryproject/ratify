@@ -24,7 +24,10 @@ import (
 	. "github.com/onsi/gomega"
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
+	ctrlconfig "sigs.k8s.io/controller-runtime/pkg/config"
 	"sigs.k8s.io/controller-runtime/pkg/event"
+	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -285,7 +288,8 @@ var _ = Describe("Executor Controller", func() {
 				NamespacedName: typeNamespacedName,
 			})
 
-			Expect(err).NotTo(HaveOccurred())
+			// the upsert error is returned so that the request is retried
+			Expect(err).To(HaveOccurred())
 
 			updatedExecutor := &configv2beta1.Executor{}
 			Expect(k8sClient.Get(ctx, typeNamespacedName, updatedExecutor)).To(Succeed())
@@ -294,5 +298,81 @@ var _ = Describe("Executor Controller", func() {
 			// an error message from the failed upsert should be recorded
 			Expect(updatedExecutor.Status.Error).NotTo(BeEmpty())
 		})
+		It("should recover on retry after a transient upsert failure", func() {
+			By("replacing the resource with one whose verifier fails to initialize once")
+			resource := &configv2beta1.Executor{}
+			Expect(k8sClient.Get(ctx, typeNamespacedName, resource)).To(Succeed())
+			Expect(k8sClient.Delete(ctx, resource)).To(Succeed())
+
+			resource = &configv2beta1.Executor{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      resourceName,
+					Namespace: "",
+				},
+				Spec: configv2beta1.ExecutorSpec{
+					Scopes: []string{"example.com"},
+					Verifiers: []*configv2beta1.VerifierOptions{
+						{
+							Name: mockVerifierName,
+							Type: flakyVerifierType,
+						},
+					},
+					Stores: []*configv2beta1.StoreOptions{
+						{
+							Type: mockStoreType,
+						},
+					},
+				},
+			}
+			Expect(k8sClient.Create(ctx, resource)).To(Succeed())
+			flakyVerifierFailures.Store(1)
+			DeferCleanup(func() { flakyVerifierFailures.Store(0) })
+
+			controllerReconciler := &ExecutorReconciler{
+				Client: k8sClient,
+				Scheme: k8sClient.Scheme(),
+			}
+			request := reconcile.Request{NamespacedName: typeNamespacedName}
+
+			By("failing the first reconcile and returning the error for a retry")
+			_, err := controllerReconciler.Reconcile(ctx, request)
+			Expect(err).To(HaveOccurred())
+			failed := &configv2beta1.Executor{}
+			Expect(k8sClient.Get(ctx, typeNamespacedName, failed)).To(Succeed())
+			Expect(failed.Status.Succeeded).To(BeFalse())
+			Expect(GlobalExecutorManager.GetExecutor("")).To(BeNil())
+
+			By("recovering on the retried reconcile without a spec change")
+			_, err = controllerReconciler.Reconcile(ctx, request)
+			Expect(err).NotTo(HaveOccurred())
+			recovered := &configv2beta1.Executor{}
+			Expect(k8sClient.Get(ctx, typeNamespacedName, recovered)).To(Succeed())
+			Expect(recovered.Generation).To(Equal(failed.Generation))
+			Expect(recovered.Status.Succeeded).To(BeTrue())
+			Expect(recovered.Status.Error).To(BeEmpty())
+			Expect(GlobalExecutorManager.GetExecutor("")).NotTo(BeNil())
+		})
+	})
+})
+
+var _ = Describe("Executor controllers", func() {
+	It("should register with a manager", func() {
+		skipNameValidation := true
+		mgr, err := ctrl.NewManager(cfg, ctrl.Options{
+			Scheme:                 k8sClient.Scheme(),
+			Metrics:                metricsserver.Options{BindAddress: "0"},
+			HealthProbeBindAddress: "0",
+			Controller:             ctrlconfig.Controller{SkipNameValidation: &skipNameValidation},
+		})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect((&ExecutorReconciler{
+			Client: mgr.GetClient(),
+			Scheme: mgr.GetScheme(),
+		}).SetupWithManager(mgr)).To(Succeed())
+		Expect((&NamespacedExecutorReconciler{
+			Client: mgr.GetClient(),
+			Scheme: mgr.GetScheme(),
+		}).SetupWithManager(mgr)).To(Succeed())
 	})
 })

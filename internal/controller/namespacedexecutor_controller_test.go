@@ -168,12 +168,57 @@ var _ = Describe("NamespacedExecutor Controller", func() {
 			_, err := controllerReconciler.Reconcile(ctx, reconcile.Request{
 				NamespacedName: typeNamespacedName,
 			})
-			Expect(err).NotTo(HaveOccurred())
+			// the upsert error is returned so that the request is retried
+			Expect(err).To(HaveOccurred())
 
 			updatedExecutor := &configv2beta1.NamespacedExecutor{}
 			Expect(k8sClient.Get(ctx, typeNamespacedName, updatedExecutor)).To(Succeed())
 			Expect(updatedExecutor.Status.Succeeded).To(BeFalse())
 			Expect(updatedExecutor.Status.Error).NotTo(BeEmpty())
+		})
+
+		It("should recover on retry after a transient upsert failure", func() {
+			By("replacing the resource with one whose verifier fails to initialize once")
+			resource := &configv2beta1.NamespacedExecutor{}
+			Expect(k8sClient.Get(ctx, typeNamespacedName, resource)).To(Succeed())
+			Expect(k8sClient.Delete(ctx, resource)).To(Succeed())
+
+			spec := validSpec()
+			spec.Verifiers[0].Type = flakyVerifierType
+			resource = &configv2beta1.NamespacedExecutor{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      resourceName,
+					Namespace: resourceNamespace,
+				},
+				Spec: spec,
+			}
+			Expect(k8sClient.Create(ctx, resource)).To(Succeed())
+			flakyVerifierFailures.Store(1)
+			DeferCleanup(func() { flakyVerifierFailures.Store(0) })
+
+			controllerReconciler := &NamespacedExecutorReconciler{
+				Client: k8sClient,
+				Scheme: k8sClient.Scheme(),
+			}
+			request := reconcile.Request{NamespacedName: typeNamespacedName}
+
+			By("failing the first reconcile and returning the error for a retry")
+			_, err := controllerReconciler.Reconcile(ctx, request)
+			Expect(err).To(HaveOccurred())
+			failed := &configv2beta1.NamespacedExecutor{}
+			Expect(k8sClient.Get(ctx, typeNamespacedName, failed)).To(Succeed())
+			Expect(failed.Status.Succeeded).To(BeFalse())
+			Expect(GlobalExecutorManager.GetExecutor(resourceNamespace)).To(BeNil())
+
+			By("recovering on the retried reconcile without a spec change")
+			_, err = controllerReconciler.Reconcile(ctx, request)
+			Expect(err).NotTo(HaveOccurred())
+			recovered := &configv2beta1.NamespacedExecutor{}
+			Expect(k8sClient.Get(ctx, typeNamespacedName, recovered)).To(Succeed())
+			Expect(recovered.Generation).To(Equal(failed.Generation))
+			Expect(recovered.Status.Succeeded).To(BeTrue())
+			Expect(recovered.Status.Error).To(BeEmpty())
+			Expect(GlobalExecutorManager.GetExecutor(resourceNamespace)).NotTo(BeNil())
 		})
 	})
 })
