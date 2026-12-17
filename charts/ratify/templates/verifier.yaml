@@ -4,9 +4,7 @@ apiVersion: config.ratify.deislabs.io/v1beta1
 kind: Verifier
 metadata:
   name: verifier-notation
-  annotations:
-    helm.sh/hook: pre-install,pre-upgrade
-    helm.sh/hook-weight: "5"
+  {{- include "ratify.configResourceHookAnnotations" $ }}
 spec:
   name: notation
   version: 1.0.0
@@ -113,9 +111,7 @@ apiVersion: config.ratify.deislabs.io/v1beta1
 kind: Verifier
 metadata:
   name: verifier-cosign
-  annotations:
-    helm.sh/hook: pre-install,pre-upgrade
-    helm.sh/hook-weight: "5"
+  {{- include "ratify.configResourceHookAnnotations" $ }}
 spec:
   name: cosign
   artifactTypes: application/vnd.dev.cosign.artifact.sig.v1+json
@@ -155,9 +151,7 @@ apiVersion: config.ratify.deislabs.io/v1beta1
 kind: Verifier
 metadata:
   name: verifier-vulnerabilityreport
-  annotations:
-    helm.sh/hook: pre-install,pre-upgrade
-    helm.sh/hook-weight: "5"
+  {{- include "ratify.configResourceHookAnnotations" $ }}
 spec:
   name: vulnerabilityreport
   version: 1.0.0
