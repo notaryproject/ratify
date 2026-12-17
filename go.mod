@@ -25,7 +25,7 @@ require (
 	github.com/gorilla/mux v1.8.1
 	github.com/notaryproject/notation-core-go v1.3.0
 	github.com/notaryproject/notation-go v1.3.2
-	github.com/notaryproject/ratify-go v0.1.0
+	github.com/notaryproject/ratify-go v0.1.1
 	github.com/notaryproject/ratify-verifier-go/cosign v0.0.0-20260803043348-802d39e8a95e
 	github.com/notaryproject/ratify-verifier-go/notation v0.0.0-20250523045711-b622738d577a
 	github.com/onsi/ginkgo/v2 v2.23.4
@@ -44,7 +44,7 @@ require (
 	golang.org/x/sync v0.25.0
 	k8s.io/apimachinery v0.33.13
 	k8s.io/client-go v0.33.13
-	oras.land/oras-go/v2 v2.6.4
+	oras.land/oras-go/v2 v2.7.0
 	sigs.k8s.io/controller-runtime v0.21.0
 )
 
