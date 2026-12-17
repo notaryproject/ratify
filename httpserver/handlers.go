@@ -137,8 +137,10 @@ func (server *Server) verify(ctx context.Context, w http.ResponseWriter, r *http
 
 				if cacheProvider != nil {
 					logger.GetLogger(ctx, server.LogOption).Debugf("cache miss for subject %v", resolvedSubjectReference)
-					if !cacheProvider.SetWithTTL(ctx, fmt.Sprintf(cache.CacheKeyVerifyHandler, resolvedSubjectReference), result, server.CacheTTL) {
-						logger.GetLogger(ctx, server.LogOption).Warnf("unable to insert cache entry for subject %v", resolvedSubjectReference)
+					if ttl, cacheable := server.verifyResultCacheTTL(result); cacheable {
+						if !cacheProvider.SetWithTTL(ctx, fmt.Sprintf(cache.CacheKeyVerifyHandler, resolvedSubjectReference), result, ttl) {
+							logger.GetLogger(ctx, server.LogOption).Warnf("unable to insert cache entry for subject %v", resolvedSubjectReference)
+						}
 					}
 				}
 			}
