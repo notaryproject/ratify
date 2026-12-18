@@ -18,6 +18,8 @@ package controller
 
 import (
 	"context"
+	"errors"
+	"sync/atomic"
 	"testing"
 
 	"github.com/notaryproject/ratify-go"
@@ -76,9 +78,24 @@ func newMockStore(_ store.NewOptions) (ratify.Store, error) {
 	return &mockStore{}, nil
 }
 
+// flakyVerifierType is a verifier type whose factory fails while
+// flakyVerifierFailures is positive, to simulate transient initialization
+// failures such as an unreachable key vault.
+const flakyVerifierType = "flaky-verifier-type"
+
+var flakyVerifierFailures atomic.Int32
+
+func createFlakyVerifier(verifier.NewOptions, []string) (ratify.Verifier, error) {
+	if flakyVerifierFailures.Add(-1) >= 0 {
+		return nil, errors.New("transient verifier initialization failure")
+	}
+	return &mockVerifier{}, nil
+}
+
 func init() {
 	// Register mock verifier and store factories for testing
 	verifier.Register(mockVerifierType, createMockVerifier)
+	verifier.Register(flakyVerifierType, createFlakyVerifier)
 	store.Register(mockStoreType, newMockStore)
 }
 

@@ -22,8 +22,10 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	configv2beta1 "github.com/notaryproject/ratify/v2/api/v2beta1"
 )
@@ -66,18 +68,26 @@ func (r *ExecutorReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	}
 
 	err := GlobalExecutorManager.upsertExecutor(req.Namespace, req.Name, &executor.Spec)
-	if err != nil {
-		log.Error(err, "Failed to upsert Executor", "executor", req.Name)
-	}
-
 	r.updateStatus(ctx, &executor, err)
-	return ctrl.Result{}, nil
+	// Return the upsert error so that controller-runtime requeues the request
+	// with backoff, since status and resync updates no longer trigger a retry.
+	return ctrl.Result{}, err
+}
+
+// specChangedPredicate filters update events down to spec changes. Status and
+// metadata-only updates, including the status writes made by the reconcilers
+// themselves, do not bump metadata.generation and therefore no longer trigger a
+// rebuild of all executors in the namespace on every replica. Create and delete
+// events are not filtered, and failed reconciles are retried by returning the
+// error from Reconcile.
+func specChangedPredicate() predicate.Predicate {
+	return predicate.GenerationChangedPredicate{}
 }
 
 // SetupWithManager sets up the controller with the Manager.
 func (r *ExecutorReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&configv2beta1.Executor{}).
+		For(&configv2beta1.Executor{}, builder.WithPredicates(specChangedPredicate())).
 		Complete(r)
 }
 
