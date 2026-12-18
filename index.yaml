@@ -397,9 +397,9 @@ entries:
   ratify-gatekeeper-provider:
   - apiVersion: v2
     appVersion: dev
-    created: "2026-12-17T10:54:50.182894091Z"
+    created: "2026-12-18T03:38:22.429695694Z"
     description: A Helm chart for Ratify Gatekeeper Provider
-    digest: 7ee4e4868ba1b96a832b6774ef6bad7daac1590209b3bf02b03b32cc5f36f681
+    digest: 8958a9cedbf9eb7972f0ae5cb70ad25fd9c8cdc82135c7718b7f502c8e152c12
     home: https://github.com/notaryproject/ratify
     icon: https://raw.githubusercontent.com/notaryproject/ratify/main/assets/logo.svg
     name: ratify-gatekeeper-provider
@@ -455,4 +455,4 @@ entries:
     urls:
     - https://notaryproject.github.io/ratify/ratify-gatekeeper-provider-2.0.0-alpha.1.tgz
     version: 2.0.0-alpha.1
-generated: "2026-12-17T10:54:50.181511173Z"
+generated: "2026-12-18T03:38:22.428104024Z"
