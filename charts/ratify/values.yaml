@@ -146,6 +146,14 @@ upgradeCRDs:
   enabled: true
   extraRules: []
 
+# Render the config resources (Verifier, Store, KeyManagementProvider, Provider and the TLS
+# Secret) as pre-install/pre-upgrade hooks. Helm deletes and recreates hook resources on every
+# upgrade and does not track them in the release. Set to false to manage them as regular release
+# resources, updated in place on upgrade; the upgrade-crds Job still runs as a pre-upgrade hook,
+# so updated CRDs are applied before these resources.
+configResourceHooks:
+  enabled: true
+
 crds:
   affinity: {}
   tolerations: []

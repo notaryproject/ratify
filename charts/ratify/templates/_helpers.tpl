@@ -172,3 +172,17 @@ false
 true
 {{- end }}
 {{- end }}
+
+{{/*
+Annotations for the config resources (Verifier, Store, KeyManagementProvider, Provider and the
+TLS Secret). By default they are pre-install/pre-upgrade hooks so they are created after the
+upgrade-crds Job. Setting configResourceHooks.enabled=false renders them as regular release
+resources instead.
+*/}}
+{{- define "ratify.configResourceHookAnnotations" -}}
+{{- if .Values.configResourceHooks.enabled }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "5"
+{{- end }}
+{{- end -}}
