@@ -810,6 +810,31 @@ func Test_EvictOnError(t *testing.T) {
 	}
 }
 
+// Test_AuthCacheTTL tests that cached credentials expire before the token does
+func Test_AuthCacheTTL(t *testing.T) {
+	testcases := []struct {
+		name      string
+		remaining time.Duration
+		wantMin   time.Duration
+		wantMax   time.Duration
+	}{
+		{"12h token is dropped 5m before expiry", 12 * time.Hour, 12*time.Hour - authCacheExpiryMargin - time.Second, 12*time.Hour - authCacheExpiryMargin},
+		{"token with 6m left is kept for half", 6 * time.Minute, 3*time.Minute - time.Second, 3 * time.Minute},
+		{"expired token is not cached", -time.Minute, -time.Hour, 0},
+	}
+	for _, tc := range testcases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := authCacheTTL(time.Now().Add(tc.remaining))
+			if got < tc.wantMin || got > tc.wantMax {
+				t.Fatalf("authCacheTTL(now+%v) = %v, want between %v and %v", tc.remaining, got, tc.wantMin, tc.wantMax)
+			}
+			if tc.remaining > 0 && got >= tc.remaining {
+				t.Fatalf("cached credentials must expire before the token: ttl %v, token lifetime %v", got, tc.remaining)
+			}
+		})
+	}
+}
+
 // Test_ORASRetryClient tests that the retry client retries on 429 for specified number of retries
 func Test_ORASRetryClient(t *testing.T) {
 	// Create a test server
