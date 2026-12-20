@@ -156,6 +156,34 @@ func TestDaprCacheProvider_SetWithTTL_Expected(t *testing.T) {
 	}
 }
 
+func TestDaprCacheProvider_SetWithTTL_Precision(t *testing.T) {
+	for _, tc := range []struct {
+		ttl         time.Duration
+		wantStored  bool
+		wantSeconds string
+	}{
+		{0, true, "0"},
+		{time.Nanosecond, false, ""},
+		{500 * time.Millisecond, false, ""},
+		{time.Second - time.Nanosecond, false, ""},
+		{time.Second, true, "1"},
+		{1500 * time.Millisecond, true, "1"},
+	} {
+		t.Run(tc.ttl.String(), func(t *testing.T) {
+			fake := &TestDaprClient{stateValues: map[string]string{}}
+			d := &daprCache{daprClient: fake, cacheName: testCacheName}
+			ok := d.SetWithTTL(context.Background(), testKey, testValue, tc.ttl)
+			_, stored := fake.stateValues[testKey]
+			if ok != tc.wantStored || stored != tc.wantStored {
+				t.Errorf("SetWithTTL returned %t, stored %t; want both %t", ok, stored, tc.wantStored)
+			}
+			if got := fake.mdValues["ttlInSeconds"]; got != tc.wantSeconds {
+				t.Errorf("ttlInSeconds = %q, want %q", got, tc.wantSeconds)
+			}
+		})
+	}
+}
+
 func TestDaprCacheProvider_SetWithTTL_Error(t *testing.T) {
 	d := &daprCache{
 		daprClient: &TestDaprClient{
@@ -163,7 +191,7 @@ func TestDaprCacheProvider_SetWithTTL_Error(t *testing.T) {
 		},
 		cacheName: testCacheName,
 	}
-	ok := d.SetWithTTL(context.Background(), testKey, testValue, 10)
+	ok := d.SetWithTTL(context.Background(), testKey, testValue, time.Second)
 	if ok {
 		t.Errorf("expected ok to be false")
 	}
