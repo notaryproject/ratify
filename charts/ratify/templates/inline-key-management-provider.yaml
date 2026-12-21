@@ -5,9 +5,7 @@ apiVersion: config.ratify.deislabs.io/v1beta1
 kind: KeyManagementProvider
 metadata:
   name: {{$fullname}}-notation-inline-cert
-  annotations:
-    helm.sh/hook: pre-install,pre-upgrade
-    helm.sh/hook-weight: "5"
+  {{- include "ratify.configResourceHookAnnotations" $ }}
 spec:
   type: inline
   parameters:
@@ -20,9 +18,7 @@ apiVersion: config.ratify.deislabs.io/v1beta1
 kind: KeyManagementProvider
 metadata:
   name: {{$fullname}}-notation-inline-cert-{{$i}}
-  annotations:
-    helm.sh/hook: pre-install,pre-upgrade
-    helm.sh/hook-weight: "5"
+  {{- include "ratify.configResourceHookAnnotations" $ }}
 spec:
   type: inline
   parameters:
@@ -35,9 +31,7 @@ apiVersion: config.ratify.deislabs.io/v1beta1
 kind: KeyManagementProvider
 metadata:
   name: {{$fullname}}-cosign-inline-key-{{$i}}
-  annotations:
-    helm.sh/hook: pre-install,pre-upgrade
-    helm.sh/hook-weight: "5"
+  {{- include "ratify.configResourceHookAnnotations" $ }}
 spec:
   type: inline
   parameters:
