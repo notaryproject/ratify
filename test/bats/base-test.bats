@@ -100,8 +100,8 @@ metadata:
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "5"
     helm.sh/resource-policy: keep
-    meta.helm.sh/release-name: multiple-trust-policies
-    meta.helm.sh/release-namespace: default
+    meta.helm.sh/release-name: "multiple-trust-policies"
+    meta.helm.sh/release-namespace: "default"
 spec:
   name: notation
   version: 1.0.0
