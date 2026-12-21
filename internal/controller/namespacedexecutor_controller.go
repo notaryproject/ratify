@@ -22,6 +22,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
@@ -61,18 +62,16 @@ func (r *NamespacedExecutorReconciler) Reconcile(ctx context.Context, req ctrl.R
 	}
 
 	err := GlobalExecutorManager.upsertExecutor(req.Namespace, req.Name, &executor.Spec)
-	if err != nil {
-		log.Error(err, "Failed to upsert NamespacedExecutor", "namespace", req.Namespace, "executor", req.Name)
-	}
-
 	r.updateStatus(ctx, &executor, err)
-	return ctrl.Result{}, nil
+	// Return the upsert error so that controller-runtime requeues the request
+	// with backoff, since status and resync updates no longer trigger a retry.
+	return ctrl.Result{}, err
 }
 
 // SetupWithManager sets up the controller with the Manager.
 func (r *NamespacedExecutorReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
-		For(&configv2beta1.NamespacedExecutor{}).
+		For(&configv2beta1.NamespacedExecutor{}, builder.WithPredicates(specChangedPredicate())).
 		Complete(r)
 }
 
