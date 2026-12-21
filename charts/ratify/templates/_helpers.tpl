@@ -179,11 +179,19 @@ TLS Secret). By default they are pre-install/pre-upgrade hooks so they are creat
 upgrade-crds Job. Setting configResourceHooks.enabled=false renders them as regular release
 resources instead. A missing configResourceHooks or enabled value (for example when upgrading
 with --reuse-values from a release whose values predate this setting) keeps the hooks.
+The hooks carry the release ownership metadata so Helm can adopt them when switching to false, and
+helm.sh/resource-policy=keep so Helm does not delete the recreated objects as removed from the
+release when switching back to true.
 */}}
 {{- define "ratify.configResourceHookAnnotations" -}}
 {{- if dig "enabled" true (.Values.configResourceHooks | default dict) }}
+  labels:
+    app.kubernetes.io/managed-by: Helm
   annotations:
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "5"
+    helm.sh/resource-policy: keep
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
 {{- end }}
 {{- end -}}
