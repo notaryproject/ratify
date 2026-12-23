@@ -43,8 +43,14 @@ const (
 	certName                         = "tls.crt"
 	keyName                          = "tls.key"
 	readHeaderTimeout                = 5 * time.Second
-	idleTimeout                      = 90 * time.Second
 	defaultMutationReferrerStoreName = "oras"
+
+	// DefaultIdleTimeout is how long the server keeps an idle keep-alive connection open.
+	// It must be longer than the clients' idle timeouts, so that a client always closes an
+	// idle connection before the server does. Otherwise a request sent on a pooled
+	// connection the server is closing fails with EOF, and a POST is not retried. Go's
+	// http.Transport and Gatekeeper's external data client both use 90s.
+	DefaultIdleTimeout = 120 * time.Second
 
 	DefaultMetricsType = "prometheus"
 	DefaultMetricsPort = 8888
@@ -64,6 +70,7 @@ type Server struct {
 	MetricsPort       int
 	CacheTTL          time.Duration
 	CacheFailureTTL   time.Duration
+	IdleTimeout       time.Duration
 	LogOption         logger.Option
 
 	keyMutex keyMutex
@@ -113,6 +120,7 @@ func NewServer(context context.Context,
 		MetricsPort:       metricsPort,
 		CacheTTL:          cacheTTL,
 		CacheFailureTTL:   CacheFailureTTLUseCacheTTL,
+		IdleTimeout:       DefaultIdleTimeout,
 		keyMutex:          keyMutex{},
 		LogOption:         logger.Option{ComponentType: logger.Server},
 	}
@@ -150,12 +158,7 @@ func (server *Server) Run(certRotatorReady chan struct{}) error {
 		return err
 	}
 
-	svr := &http.Server{
-		Addr:              server.Address,
-		Handler:           server.Router,
-		ReadHeaderTimeout: readHeaderTimeout,
-		IdleTimeout:       idleTimeout,
-	}
+	svr := server.newHTTPServer()
 
 	if server.CertDirectory != "" {
 		if certRotatorReady != nil {
@@ -248,4 +251,20 @@ func startServerWithGracefulShutdown(isTLSEnabled bool, svr *http.Server, lsnr n
 	logrus.Info("ratify server shutdown complete")
 	time.Sleep(5 * time.Second) // wait for controllers/manager to shutdown
 	return nil
+}
+
+// newHTTPServer returns the http.Server that serves the verifier routes.
+func (server *Server) newHTTPServer() *http.Server {
+	// A zero IdleTimeout would make http.Server fall back to ReadTimeout, which is unset,
+	// and keep idle connections open forever.
+	idleTimeout := server.IdleTimeout
+	if idleTimeout <= 0 {
+		idleTimeout = DefaultIdleTimeout
+	}
+	return &http.Server{
+		Addr:              server.Address,
+		Handler:           server.Router,
+		ReadHeaderTimeout: readHeaderTimeout,
+		IdleTimeout:       idleTimeout,
+	}
 }
