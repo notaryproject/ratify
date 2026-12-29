@@ -96,8 +96,12 @@ type ExecutorSpec struct {
 
 // ExecutorStatus defines the observed state of Executor.
 type ExecutorStatus struct {
-	// INSERT ADDITIONAL STATUS FIELD - define observed state of cluster
-	// Important: Run "make" to regenerate code after modifying this file
+	// ObservedGeneration identifies the generation evaluated by the leader.
+	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
+	// Replicas counts non-terminating provider Pods, including missing reports.
+	Replicas int32 `json:"replicas,omitempty"`
+	// ReadyReplicas counts replicas that loaded the observed generation.
+	ReadyReplicas int32 `json:"readyReplicas,omitempty"`
 
 	// Succeeded indicates whether the executor has successfully started and is
 	// ready to process requests. Required.

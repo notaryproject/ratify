@@ -156,6 +156,21 @@ spec:
                 description: Error is the error message if the executor failed to
                   start.
                 type: string
+              observedGeneration:
+                description: ObservedGeneration identifies the generation evaluated
+                  by the leader.
+                format: int64
+                type: integer
+              readyReplicas:
+                description: ReadyReplicas counts replicas that loaded the observed
+                  generation.
+                format: int32
+                type: integer
+              replicas:
+                description: Replicas counts non-terminating provider Pods, including
+                  missing reports.
+                format: int32
+                type: integer
               succeeded:
                 description: |-
                   Succeeded indicates whether the executor has successfully started and is
@@ -308,6 +323,21 @@ spec:
                 description: Error is the error message if the executor failed to
                   start.
                 type: string
+              observedGeneration:
+                description: ObservedGeneration identifies the generation evaluated
+                  by the leader.
+                format: int64
+                type: integer
+              readyReplicas:
+                description: ReadyReplicas counts replicas that loaded the observed
+                  generation.
+                format: int32
+                type: integer
+              replicas:
+                description: Replicas counts non-terminating provider Pods, including
+                  missing reports.
+                format: int32
+                type: integer
               succeeded:
                 description: |-
                   Succeeded indicates whether the executor has successfully started and is

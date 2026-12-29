@@ -1,0 +1,68 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.18.0
+  name: executorreplicareports.config.ratify.sh
+spec:
+  group: config.ratify.sh
+  names:
+    kind: ExecutorReplicaReport
+    listKind: ExecutorReplicaReportList
+    plural: executorreplicareports
+    singular: executorreplicareport
+  scope: Namespaced
+  versions:
+  - name: v2beta1
+    schema:
+      openAPIV3Schema:
+        description: ExecutorReplicaReport is a Pod-owned snapshot, not a verification
+          result.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          containerID:
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          loads:
+            additionalProperties:
+              description: ExecutorLoad is one replica's result for a specific executor
+                generation.
+              properties:
+                generation:
+                  format: int64
+                  type: integer
+                succeeded:
+                  type: boolean
+              required:
+              - generation
+              - succeeded
+              type: object
+            description: Loads is keyed by resource UID, so recreating an executor
+              invalidates its old result.
+            type: object
+          metadata:
+            type: object
+          renewTime:
+            format: date-time
+            type: string
+        required:
+        - containerID
+        - loads
+        - renewTime
+        type: object
+    served: true
+    storage: true

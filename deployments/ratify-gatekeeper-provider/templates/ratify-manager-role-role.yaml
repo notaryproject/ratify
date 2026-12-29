@@ -5,6 +5,17 @@ metadata:
   creationTimestamp: null
   name: {{ include "ratify.fullname" . }}-manager-role
 rules:
+{{- if and .Values.provider.aggregateExecutorStatus (not .Values.provider.disableCRDManager) }}
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list"]
+- apiGroups: ["config.ratify.sh"]
+  resources: ["executorreplicareports"]
+  verbs: ["get", "list", "create", "update"]
+- apiGroups: ["coordination.k8s.io"]
+  resources: ["leases"]
+  verbs: ["get", "create", "update"]
+{{- end }}
 - apiGroups:
   - ""
   resources:

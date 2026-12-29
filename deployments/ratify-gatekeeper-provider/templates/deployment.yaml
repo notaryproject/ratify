@@ -25,6 +25,9 @@ spec:
       {{- end }}
       labels:
         {{- include "ratify.selectorLabels" . | nindent 8 }}
+        {{- if and .Values.provider.aggregateExecutorStatus (not .Values.provider.disableCRDManager) }}
+        ratify.sh/status-group: {{ include "ratify.fullname" . | quote }}
+        {{- end }}
         {{- if eq (include "ratify.azureWorkloadIdentityEnabled" .) "true" }}
         azure.workload.identity/use: "true"
         {{- end }}
@@ -130,6 +133,14 @@ spec:
               readOnly: true
             {{- end }}
           env:
+            {{- if and .Values.provider.aggregateExecutorStatus (not .Values.provider.disableCRDManager) }}
+            - name: RATIFY_REPORTING_POD
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: RATIFY_REPORTING_CONTAINER
+              value: {{ .Chart.Name | quote }}
+            {{- end }}
             - name: RATIFY_NAMESPACE
               valueFrom:
                 fieldRef:

@@ -23,7 +23,9 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	configv2beta1 "github.com/notaryproject/ratify/v2/api/v2beta1"
 )
@@ -33,7 +35,8 @@ import (
 // enabling per-namespace (multi-tenant) validation configuration.
 type NamespacedExecutorReconciler struct {
 	client.Client
-	Scheme *runtime.Scheme
+	Scheme   *runtime.Scheme
+	Reporter *ReplicaReporter
 }
 
 // +kubebuilder:rbac:groups=config.ratify.sh,resources=namespacedexecutors,verbs=get;list;watch;create;update;patch;delete
@@ -50,6 +53,9 @@ func (r *NamespacedExecutorReconciler) Reconcile(ctx context.Context, req ctrl.R
 
 	if err := r.Get(ctx, req.NamespacedName, &executor); err != nil {
 		if apierrors.IsNotFound(err) {
+			if r.Reporter != nil {
+				r.Reporter.forget(req.NamespacedName)
+			}
 			log.Info("NamespacedExecutor resource not found, ignoring since object must be deleted")
 			if err := GlobalExecutorManager.deleteExecutor(req.Namespace, req.Name); err != nil {
 				log.Error(err, "Failed to delete NamespacedExecutor from GlobalExecutorManager", "namespace", req.Namespace, "executor", req.Name)
@@ -65,15 +71,22 @@ func (r *NamespacedExecutorReconciler) Reconcile(ctx context.Context, req ctrl.R
 		log.Error(err, "Failed to upsert NamespacedExecutor", "namespace", req.Namespace, "executor", req.Name)
 	}
 
+	if r.Reporter != nil {
+		r.Reporter.record(&executor, err)
+		return ctrl.Result{}, err
+	}
 	r.updateStatus(ctx, &executor, err)
 	return ctrl.Result{}, nil
 }
 
 // SetupWithManager sets up the controller with the Manager.
 func (r *NamespacedExecutorReconciler) SetupWithManager(mgr ctrl.Manager) error {
-	return ctrl.NewControllerManagedBy(mgr).
-		For(&configv2beta1.NamespacedExecutor{}).
-		Complete(r)
+	b := ctrl.NewControllerManagedBy(mgr).For(&configv2beta1.NamespacedExecutor{})
+	if r.Reporter != nil {
+		b.WithOptions(controller.Options{NeedLeaderElection: new(false)}).
+			WithEventFilter(predicate.GenerationChangedPredicate{})
+	}
+	return b.Complete(r)
 }
 
 func (r *NamespacedExecutorReconciler) updateStatus(ctx context.Context, executor *configv2beta1.NamespacedExecutor, err error) {
