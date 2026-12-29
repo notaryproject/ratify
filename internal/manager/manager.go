@@ -56,8 +56,13 @@ func init() {
 // Controllers.
 func StartManager(certRotatorReady chan struct{}, executorManagerReady chan struct{}, disableMutation bool, disableCRDManager bool) {
 	ctrl.SetLogger(logrusr.New(logrus.StandardLogger()))
+	reportingPod := os.Getenv("RATIFY_REPORTING_POD")
+	aggregate := reportingPod != "" && !disableCRDManager
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
-		Scheme: scheme,
+		Scheme:                  scheme,
+		LeaderElection:          aggregate,
+		LeaderElectionID:        pod.ServiceName() + "-executor-status",
+		LeaderElectionNamespace: pod.Namespace(),
 	})
 	if err != nil {
 		setupLog.Error(err, "could not create ratify manager")
@@ -65,7 +70,16 @@ func StartManager(certRotatorReady chan struct{}, executorManagerReady chan stru
 	}
 
 	setupCertRotator(certRotatorReady, mgr, disableMutation)
-	setupCRDControllers(mgr, disableCRDManager)
+	var reporter *controller.ReplicaReporter
+	if aggregate {
+		key := types.NamespacedName{Namespace: pod.Namespace(), Name: reportingPod}
+		reporter, err = controller.SetupReplicaStatus(mgr, key, pod.ServiceName(), os.Getenv("RATIFY_REPORTING_CONTAINER"))
+		if err != nil {
+			setupLog.Error(err, "could not set up replica reporting")
+			os.Exit(1)
+		}
+	}
+	setupCRDControllers(mgr, disableCRDManager, reporter)
 
 	if err := addExecutorReadySignal(mgr, executorManagerReady, disableCRDManager); err != nil {
 		setupLog.Error(err, "could not register executor readiness signal")
@@ -91,10 +105,16 @@ func addExecutorReadySignal(mgr runnableAdder, executorManagerReady chan struct{
 	if disableCRDManager || executorManagerReady == nil {
 		return nil
 	}
-	return mgr.Add(manager.RunnableFunc(func(context.Context) error {
-		close(executorManagerReady)
-		return nil
-	}))
+	return mgr.Add(readySignal(executorManagerReady))
+}
+
+type readySignal chan struct{}
+
+func (readySignal) NeedLeaderElection() bool { return false }
+
+func (s readySignal) Start(context.Context) error {
+	close(s)
+	return nil
 }
 
 func setupCertRotator(certRotatorReady chan struct{}, mgr ctrl.Manager, disableMutation bool) {
@@ -139,7 +159,7 @@ func setupCertRotator(certRotatorReady chan struct{}, mgr ctrl.Manager, disableM
 	}
 }
 
-func setupCRDControllers(mgr ctrl.Manager, disableCRDManager bool) {
+func setupCRDControllers(mgr ctrl.Manager, disableCRDManager bool, reporter *controller.ReplicaReporter) {
 	if disableCRDManager {
 		setupLog.Info("CRD manager is disabled")
 		return
@@ -147,16 +167,18 @@ func setupCRDControllers(mgr ctrl.Manager, disableCRDManager bool) {
 
 	setupLog.Info("setting up CRD controllers")
 	if err := (&controller.ExecutorReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		Client:   mgr.GetClient(),
+		Scheme:   mgr.GetScheme(),
+		Reporter: reporter,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "could not set up Executor reconciler")
 		os.Exit(1)
 	}
 
 	if err := (&controller.NamespacedExecutorReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		Client:   mgr.GetClient(),
+		Scheme:   mgr.GetScheme(),
+		Reporter: reporter,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "could not set up NamespacedExecutor reconciler")
 		os.Exit(1)

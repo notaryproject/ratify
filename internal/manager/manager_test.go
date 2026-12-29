@@ -63,6 +63,9 @@ func TestAddExecutorReadySignal(t *testing.T) {
 		if adder.runnable == nil {
 			t.Fatal("expected a runnable to be registered")
 		}
+		if runnable, ok := adder.runnable.(manager.LeaderElectionRunnable); !ok || runnable.NeedLeaderElection() {
+			t.Fatal("followers must also signal readiness")
+		}
 
 		select {
 		case <-ready:

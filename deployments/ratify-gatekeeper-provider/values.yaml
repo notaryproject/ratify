@@ -93,6 +93,7 @@ provider:
     disableCertRotation: false
   disableMutation: false
   disableCRDManager: false
+  aggregateExecutorStatus: false
   mutationExcludedNamespaces: []
   timeout:
     # timeout values must match gatekeeper webhook timeouts

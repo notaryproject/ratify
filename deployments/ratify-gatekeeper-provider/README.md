@@ -73,6 +73,29 @@ new `v2beta1` storage version, and both share an identical schema (conversion
 strategy `None`), so existing `v2alpha1` objects continue to be readable once the
 updated CRDs are applied.
 
+## Multi-replica executor status
+
+Set `provider.aggregateExecutorStatus=true` in CRD mode to enable per-Pod
+reporting. For upgrades, apply all CRDs in `crds/` first; Helm does not upgrade
+existing CRDs. Use one provider release per cluster and wait for the rollout to
+finish before relying on the aggregate: older Pods still write status directly.
+With a custom service account, grant the namespace-scoped Pod, report and Lease
+permissions shown in `templates/ratify-manager-role-role.yaml`.
+
+Every Pod still loads both kinds of executor. Every 10 seconds it publishes a
+Pod-owned `ExecutorReplicaReport` in the provider namespace, keyed by executor
+UID. Reports contain load results, not verifier configuration or raw errors.
+Only the elected leader updates `Executor.status` and `NamespacedExecutor.status`.
+It compares reports against non-terminating, non-terminal Pods in this release
+every 10 seconds. Missing reports, reports at least 40 seconds old, and reports
+from a previous container or executor generation do not count as loaded.
+
+`status.succeeded` requires at least one replica and all replicas to have loaded
+`status.observedGeneration`. Compare that generation with `metadata.generation`
+before interpreting `status.readyReplicas` and `status.replicas`. These counts
+describe configuration loading, not endpoint readiness or image verification.
+Status is eventually consistent and can remain stale while no leader is available.
+
 ## Deprecation Policy
 
 Values marked `# DEPRECATED` in the `values.yaml` as well as **DEPRECATED** in the below parameters will NOT be supported in the next major version release. Existing functionality will remain backwards compatible until the next major version release.
@@ -108,6 +131,7 @@ Values marked `# DEPRECATED` in the `values.yaml` as well as **DEPRECATED** in t
 | `provider.tls.caCert`                     | CA certificate to verify the TLS certificate.                                                                                                                                                        | `""`                                            |
 | `provider.tls.disableCertRotation`        | Disable automatic TLS certificate rotation. When cert rotation is enabled, tls.crt, tls.key and tls.caCert are not required.                                                                         | `false`                                         |
 | `provider.disableCRDManager`              | Disable CRD manager to manage the executor CRDs. This is useful when you want to configure executors through mounted config.json.                                                                | `false`                                         |
+| `provider.aggregateExecutorStatus`        | Report local executor loads and elect one writer for aggregate status. Ignored when the CRD manager is disabled. | `false` |
 | `provider.disableMutation`                | Enables/disables tag-to-digest mutation for all admission resource creations. It is highly recommended to enable mutation since the verified digest may be different from the one run.                | `false`                                         |
 | `provider.mutationExcludedNamespaces`     | Additional namespaces to exclude from the mutation webhook `Assign` objects, beyond the hardcoded defaults (`gatekeeper-system`, `kube-system`, release namespace). Use this to exclude critical infrastructure namespaces (e.g. CNI DaemonSet namespaces) that must not be blocked when Ratify is temporarily unavailable. | `[]`                                            |
 | `provider.timeout.validationTimeoutSeconds`| Verify request handler timeout in seconds. This MUST match the configured Gatekeeper `validatingWebhookTimeoutSeconds`.                                                                              | `5`                                             |
