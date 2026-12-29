@@ -478,10 +478,13 @@ func isSecretDisabledError(err error) bool {
 	return false
 }
 
-// validate checks vaultURI, tenantID, clientID are set and all certificates/keys have a name
+// validate checks vaultURI is a valid Key Vault endpoint, tenantID, clientID are set and all certificates/keys have a name
 func (s *akvKMProvider) validate() error {
 	if s.vaultURI == "" {
 		return re.ErrorCodeConfigInvalid.NewError(re.KeyManagementProvider, ProviderName, re.EmptyLink, nil, "vaultURI is not set", re.HideStackTrace)
+	}
+	if err := validateVaultURI(s.vaultURI, allowedVaultDNSSuffixes()); err != nil {
+		return re.ErrorCodeConfigInvalid.NewError(re.KeyManagementProvider, ProviderName, re.EmptyLink, err, "invalid vaultURI", re.HideStackTrace)
 	}
 	if s.tenantID == "" {
 		return re.ErrorCodeConfigInvalid.NewError(re.KeyManagementProvider, ProviderName, re.EmptyLink, nil, "tenantID is not set", re.HideStackTrace)
