@@ -88,6 +88,8 @@ azurekeyvault:
   certificates: []
   keys: []
   refreshInterval:
+  # allowedVaultDNSSuffixes overrides the default Azure Key Vault DNS suffixes allowed in vaultURI, e.g. ["vault.azure.net"]
+  allowedVaultDNSSuffixes: []
 
 alibabacloudAcrConfig:
   defaultInstanceId:
