@@ -59,6 +59,10 @@ cosign:
     #   - name: "" # name of the key in Azure Key Vault
     #     version: "" # optional, if not provided, the latest version will be used
 
+azurekeyvault:
+  # allowedVaultDNSSuffixes overrides the default Azure Key Vault DNS suffixes allowed in vaultURL, e.g. ["vault.azure.net"]
+  allowedVaultDNSSuffixes: []
+
 stores:
   - scopes: []
     plainHttp: false # set to true for registries that do not use TLS (e.g. local development)
