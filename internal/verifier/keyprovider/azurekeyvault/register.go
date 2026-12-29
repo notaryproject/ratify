@@ -96,6 +96,9 @@ func init() {
 		if opts.VaultURL == "" {
 			return nil, fmt.Errorf("vaultURL is required")
 		}
+		if err := validateVaultURL(opts.VaultURL, allowedVaultDNSSuffixes()); err != nil {
+			return nil, fmt.Errorf("invalid vaultURL: %w", err)
+		}
 
 		if len(opts.Certificates) == 0 && len(opts.Keys) == 0 {
 			return nil, fmt.Errorf("at least one certificate or key must be specified")
