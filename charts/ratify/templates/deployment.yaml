@@ -90,6 +90,10 @@ spec:
             {{- if and (not (kindIs "invalid" $failureTtl)) (ne (toString $failureTtl) "") }}
             - --cache-failure-ttl={{ $failureTtl }}
             {{- end }}
+            {{- $idleTimeout := .Values.provider.idleTimeout }}
+            {{- if and (not (kindIs "invalid" $idleTimeout)) (ne (toString $idleTimeout) "") }}
+            - --http-idle-timeout={{ $idleTimeout }}
+            {{- end }}
             - --metrics-enabled={{ .Values.instrumentation.metricsEnabled }}
             - --metrics-type={{ .Values.instrumentation.metricsType }}
             - --metrics-port={{ .Values.instrumentation.metricsPort }}

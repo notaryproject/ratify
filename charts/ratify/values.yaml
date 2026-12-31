@@ -125,6 +125,7 @@ provider:
     caCerts: # List of additional client CA certificates for mTLS client authentication (in addition to gatekeeper-webhook-server-cert if present)
       # - secretName: my-ca-cert-secret # Kubernetes secret containing the CA certificate
       #   secretKey: ca.crt # Key in the secret containing the CA certificate
+  idleTimeout: "" # how long the server keeps an idle keep-alive connection open, empty uses the 120s default; keep it longer than the client's idle connection timeout (90s for Gatekeeper)
   timeout:
     # timeout values must match gatekeeper webhook timeouts
     validationTimeoutSeconds: 5

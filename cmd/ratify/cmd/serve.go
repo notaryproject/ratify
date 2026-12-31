@@ -46,6 +46,7 @@ type serveCmdOptions struct {
 	cacheSize         int
 	cacheTTL          time.Duration
 	cacheFailureTTL   time.Duration
+	httpIdleTimeout   time.Duration
 	metricsEnabled    bool
 	metricsType       string
 	metricsPort       int
@@ -68,6 +69,7 @@ func NewCmdServe(_ ...string) *cobra.Command {
 	flags := cmd.Flags()
 
 	flags.StringVar(&opts.httpServerAddress, "http", "", "HTTP Address")
+	flags.DurationVar(&opts.httpIdleTimeout, "http-idle-timeout", httpserver.DefaultIdleTimeout, "How long the HTTP server keeps an idle keep-alive connection open. Keep it longer than the clients' idle connection timeout")
 	flags.StringVarP(&opts.configFilePath, "config", "c", "", "Config File Path")
 	flags.StringVar(&opts.certDirectory, "cert-dir", "", "Path to ratify certs")
 	flags.StringVar(&opts.caCertFiles, "ca-cert-files", "", "Path to CA cert files")
@@ -86,6 +88,9 @@ func NewCmdServe(_ ...string) *cobra.Command {
 }
 
 func serve(opts serveCmdOptions) error {
+	if opts.httpIdleTimeout <= 0 {
+		return fmt.Errorf("--http-idle-timeout must be positive, got %s", opts.httpIdleTimeout)
+	}
 	if opts.cacheEnabled {
 		// initialize global cache of specified type
 		if _, err := cache.NewCacheProvider(context.TODO(), opts.cacheType, opts.cacheName, opts.cacheSize); err != nil {
@@ -106,7 +111,7 @@ func serve(opts serveCmdOptions) error {
 		certRotatorReady := make(chan struct{})
 		logrus.Infof("starting crd manager")
 		go manager.StartManager(certRotatorReady, opts.healthPort)
-		manager.StartServer(opts.httpServerAddress, opts.configFilePath, opts.certDirectory, strings.Split(opts.caCertFiles, ","), opts.cacheTTL, opts.cacheFailureTTL, opts.metricsEnabled, opts.metricsType, opts.metricsPort, certRotatorReady)
+		manager.StartServer(opts.httpServerAddress, opts.configFilePath, opts.certDirectory, strings.Split(opts.caCertFiles, ","), opts.cacheTTL, opts.cacheFailureTTL, opts.httpIdleTimeout, opts.metricsEnabled, opts.metricsType, opts.metricsPort, certRotatorReady)
 
 		return nil
 	}
@@ -137,5 +142,6 @@ func newServer(opts serveCmdOptions, getExecutor config.GetExecutor) (*httpserve
 		return nil, err
 	}
 	server.CacheFailureTTL = opts.cacheFailureTTL
+	server.IdleTimeout = opts.httpIdleTimeout
 	return server, nil
 }

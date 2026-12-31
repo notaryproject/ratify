@@ -17,6 +17,7 @@ package cmd
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -55,5 +56,37 @@ func TestNewServer_SetsCacheFailureTTL(t *testing.T) {
 
 	if _, err := newServer(serveCmdOptions{}, getExecutor); err == nil {
 		t.Fatal("expected an error without a server address")
+	}
+}
+
+func TestNewCmdServe_HTTPIdleTimeoutFlag(t *testing.T) {
+	cmd := NewCmdServe()
+	flag := cmd.Flags().Lookup("http-idle-timeout")
+	if flag == nil {
+		t.Fatal("expected --http-idle-timeout flag to be registered")
+	}
+	if flag.DefValue != httpserver.DefaultIdleTimeout.String() {
+		t.Fatalf("expected default %q, got %q", httpserver.DefaultIdleTimeout.String(), flag.DefValue)
+	}
+}
+
+func TestNewServer_SetsIdleTimeout(t *testing.T) {
+	getExecutor := func(context.Context) *ef.Executor { return &ef.Executor{} }
+	opts := serveCmdOptions{httpServerAddress: "localhost:6001", httpIdleTimeout: 3 * time.Minute}
+	server, err := newServer(opts, getExecutor)
+	if err != nil {
+		t.Fatalf("failed to create server: %v", err)
+	}
+	if server.IdleTimeout != opts.httpIdleTimeout {
+		t.Fatalf("expected idle timeout %v, got %v", opts.httpIdleTimeout, server.IdleTimeout)
+	}
+}
+
+func TestServe_RejectsNonPositiveIdleTimeout(t *testing.T) {
+	for _, idleTimeout := range []time.Duration{0, -time.Second} {
+		err := serve(serveCmdOptions{httpIdleTimeout: idleTimeout})
+		if err == nil || !strings.Contains(err.Error(), "--http-idle-timeout must be positive") {
+			t.Fatalf("IdleTimeout %s: expected a validation error, got %v", idleTimeout, err)
+		}
 	}
 }
