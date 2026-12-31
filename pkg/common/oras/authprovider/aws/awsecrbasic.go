@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -35,8 +36,14 @@ import (
 
 type AwsEcrBasicProviderFactory struct{} //nolint:revive // ignore linter to have unique type name
 type awsEcrBasicAuthProvider struct {
+	// mu guards ecrAuthToken. The ORAS store calls Provide from concurrent verify
+	// requests, and an unsynchronized map write aborts the process.
+	mu           sync.Mutex
 	ecrAuthToken EcrAuthToken
 	providerName string
+	// refreshToken fetches and stores the token for an artifact's registry. It
+	// defaults to getEcrAuthToken; tests replace it to avoid calling AWS.
+	refreshToken func(artifact string) error
 }
 
 type awsEcrBasicAuthProviderConf struct {
@@ -51,6 +58,15 @@ const (
 // init calls Register for AWS IRSA Basic Auth provider
 func init() {
 	provider.Register(awsEcrAuthProviderName, &AwsEcrBasicProviderFactory{})
+}
+
+// refresh fetches and stores the token for an artifact's registry. Callers must hold d.mu.
+func (d *awsEcrBasicAuthProvider) refresh(artifact string) error {
+	if d.refreshToken != nil {
+		return d.refreshToken(artifact)
+	}
+	_, err := d.getEcrAuthToken(artifact)
+	return err
 }
 
 // Get ECR auth token from IRSA config
@@ -169,9 +185,14 @@ func (d *awsEcrBasicAuthProvider) Provide(ctx context.Context, artifact string) 
 		return provider.AuthConfig{}, errors.Wrapf(err, "could not get ECR registry from %s", artifact)
 	}
 
+	// Concurrent callers that find no valid token wait here for one refresh and
+	// reuse its result, instead of each writing the token map at the same time.
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
 	if !d.ecrAuthToken.exists(registry) {
 		logrus.Debugf("ecrAuthToken for %s does not exist", registry)
-		_, err = d.getEcrAuthToken(artifact)
+		err = d.refresh(artifact)
 		if err != nil {
 			return provider.AuthConfig{}, errors.Wrapf(err, "could not get ECR auth token for %s", artifact)
 		}
@@ -180,7 +201,7 @@ func (d *awsEcrBasicAuthProvider) Provide(ctx context.Context, artifact string) 
 	// need to refresh AWS ECR credentials
 	t := time.Now().Add(time.Minute * 5)
 	if t.After(d.ecrAuthToken.Expiry(registry)) || time.Now().After(d.ecrAuthToken.Expiry(registry)) {
-		_, err = d.getEcrAuthToken(artifact)
+		err = d.refresh(artifact)
 		if err != nil {
 			return provider.AuthConfig{}, errors.Wrapf(err, "could not refresh ECR auth token for %s", artifact)
 		}
