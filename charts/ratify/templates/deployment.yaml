@@ -137,6 +137,10 @@ spec:
           {{- with .Values.env }}
             {{- toYaml . | nindent 12 }}
           {{- end }}
+          {{- with .Values.azurekeyvault.allowedVaultDNSSuffixes }}
+            - name: RATIFY_AKV_ALLOWED_VAULT_DNS_SUFFIXES
+              value: {{ join "," . | quote }}
+          {{- end }}
           {{- if .Values.logger.level }}
             - name: RATIFY_LOG_LEVEL
               value: {{ .Values.logger.level }}
