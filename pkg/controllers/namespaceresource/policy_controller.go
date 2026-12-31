@@ -17,7 +17,9 @@ package namespaceresource
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 
 	configv1beta1 "github.com/ratify-project/ratify/api/v1beta1"
 	re "github.com/ratify-project/ratify/errors"
@@ -30,6 +32,8 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
+
+const policyPathParameter = "policyPath"
 
 // PolicyReconciler reconciles a Policy object
 type PolicyReconciler struct {
@@ -89,12 +93,37 @@ func (r *PolicyReconciler) SetupWithManager(mgr ctrl.Manager) error {
 }
 
 func policyAddOrReplace(spec configv1beta1.NamespacedPolicySpec, namespace string) error {
+	if err := validateNamespacedPolicyParameters(spec.Parameters.Raw); err != nil {
+		return err
+	}
+
 	policyEnforcer, err := utils.SpecToPolicyEnforcer(spec.Parameters.Raw, spec.Type)
 	if err != nil {
 		return err
 	}
 
 	controllers.NamespacedPolicies.AddPolicy(namespace, constants.RatifyPolicy, policyEnforcer)
+	return nil
+}
+
+// validateNamespacedPolicyParameters rejects parameters that would make Ratify
+// read files from its own filesystem. NamespacedPolicy may be managed by
+// namespace users, so the policy must be provided inline.
+func validateNamespacedPolicyParameters(raw []byte) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	params := map[string]json.RawMessage{}
+	if err := json.Unmarshal(raw, &params); err != nil {
+		// Let SpecToPolicyEnforcer report malformed parameters.
+		return nil
+	}
+	for key := range params {
+		// encoding/json matches struct fields case-insensitively.
+		if strings.EqualFold(key, policyPathParameter) {
+			return fmt.Errorf("parameter %q is not supported for NamespacedPolicy, provide the policy inline with %q instead", policyPathParameter, "policy")
+		}
+	}
 	return nil
 }
 
