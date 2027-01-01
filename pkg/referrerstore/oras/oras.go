@@ -143,7 +143,9 @@ func createBaseStore(version string, storeConfig config.StorePluginConfig) (*ora
 		conf.LocalCachePath = paths.Join(homedir.Get(), ratifyconfig.ConfigFileDir, defaultLocalCachePath)
 	}
 
-	localRegistry, err := ocitarget.New(conf.LocalCachePath)
+	// Use the content-addressable storage only. The full OCI layout store reads and rewrites
+	// index.json, which races when multiple plugin processes share the same cache directory.
+	localRegistry, err := ocitarget.NewStorage(conf.LocalCachePath)
 	if err != nil {
 		return nil, re.ErrorCodePluginInitFailure.WithError(err).WithComponentType(re.ReferrerStore).WithDetail(fmt.Sprintf("could not create local oras cache at path: %s", conf.LocalCachePath))
 	}
